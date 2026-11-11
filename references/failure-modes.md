@@ -595,3 +595,27 @@ Fixed-size dashboards with fixed-height sections keep every section at the same 
 whatever the filter, so a crop holds across filter values. Tools that screenshot after
 applying a filter can capture before slow sheets re-query, so check filtered images more
 than once.
+
+## 26. Side-by-side tables gain rows the blend used to drop — SILENT, misaligned
+
+**Symptom.** A dashboard lines several sheets up row for row (units by day on the left,
+vs forecast, YoY and L13-week tables beside it). After the port, the right-hand tables
+show one row more than the left. Typical cases are a brand with forecast but no sales yet
+this week, or a retailer that hasn't reported this week. Every row below the extra one
+sits against the wrong label.
+
+**Cause.** In the legacy blend, rows came from the primary (sales) datasource, so a member
+that existed only in the secondary (forecast) never got a row. On one model, a sheet shows
+every member that has any row in its filtered scope. The left sheet filtered to "selected
+week AND sales not null". The right sheets kept members that had only forecast, prior-year
+or L13 rows. Some legacy sheets already guarded against this with a measure filter, and
+the port carried those over unchanged. The sheets without the guard didn't line up.
+
+**Fix.** Give every aligned sheet the left sheet's row domain. A measure filter on the
+selected-week units, `SUM(...)` non-null (`<filter class='quantitative'
+included-values='non-null'>`), plus its `sum:` column-instance and slice. Use a units
+field the sheet already declares and that equals the left sheet's within its mode. A
+measure filter drops the hidden rows from the totals as well, so totals match the visible
+rows. To keep the hidden rows in the totals, use the late table-calc filter in
+[market-share-selection.md](market-share-selection.md). Check the default view too,
+not only the filtered view that was reported.
