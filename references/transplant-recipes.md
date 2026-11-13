@@ -40,6 +40,72 @@ unmapped. Rules that paid off:
 - Prune catalog fields nothing reaches (sheets, sets, parameter default fields) so
   retired helpers do not linger in the data pane.
 
+## Follow the native field's altitude and type, not the legacy spelling
+
+A legacy aggregate calc (`usr:L4 Avg:qk` = `SUM([L4]) / 4`) often maps onto a row-level
+target measure (`IF weeks_ago <= 3 THEN [units] / 4 END`), and a legacy row-level LOD onto
+a target aggregate. Do not add a clone to keep the prefix. Derive each instance from the
+target field: `none:` + suffix by type (`nk`/`ok`/`qk`) for dimensions, `usr:` for
+aggregates, `sum:` (or the legacy row aggregate) for row-level measures, and generate the
+`<column-instance>` to match. Decide altitude from the formula (an aggregate function
+outside `{ }`, or a reference to an aggregate field) and assert it against the catalog.
+When two legacy fields now share one target field, de-duplicate Measure Names members,
+sort buckets and highlight lists.
+
+Legacy fan-out guards (`{ INCLUDE key... : AVG(x) }` around every measure of a joined
+extract) have no native counterpart and need none: map the guarded field to the plain
+target measure.
+
+## Reuse the target's own sheets and controls
+
+If the target already has the sheet a legacy dashboard hosts (a header with the reporting
+week and forecast version), point the ported zone at it instead of porting a twin: map the
+legacy sheet name to the target's in the rename step and do not copy the worksheet.
+Retire sheets and parameter controls whose whole job the target makes moot (a forecast
+version picker when the target has one forecast): remove the zones by id from the main and
+device layouts, the window viewpoints and cards, then any layout container left empty.
+
+## Saved member lists become "all values"
+
+A legacy quick filter saved with hundreds of ticked members is an inclusive list: on the
+new model it silently hides every member added since, and every member the legacy data
+never had. For plain dimension quick filters, replace the list with the app's all-values
+shape (`<groupfilter function='level-members' ... ui-enumeration='all'>`); keep genuine
+single selections (a default project, a status) and translate their literals.
+
+## Adding a related table to the target's model
+
+Copy the shape the target already uses for a sibling table related on the same key:
+
+- live `<relation type='collection'>`: one `<relation type='table'>`; extract collection:
+  one relation named by the new object id (`<table>_<32 hex>`);
+- both `<cols>` maps, one `<map>` per column, kept in the app's key order. A column whose
+  name already exists gets the ` (table)` suffix in its local name;
+- both `<metadata-records>` lists, copied from a sibling record of the same type. The
+  extract copy also carries `ordinal` (continuing across tables), `family`, `approx-count`
+  and, for strings, the collation element;
+- `<object-graph>`: an `<object>` with live and extract properties, and a
+  `<relationship>` with the two end points;
+- a `[__tableau_internal_object_id__].[<object id>]` column, and captioned `<column>`
+  elements if the target captions its physical fields.
+
+Add the table to the packaged extract as well, or the workbook opens without data for
+it: with the Hyper API, create `"Extract"."<object id>"` with the siblings' column types,
+nullability and collation and insert the rows. Then prove it in Desktop: the log must
+show worksheet queries joining the new table and returning rows
+([validation.md](validation.md)). A refresh replaces the hand-loaded rows, so the live
+connection's account needs read access to the new table before publishing.
+
+What the relationship does to queries (observed in generated SQL):
+
+- a measure of the fact table with dimensions or filters from the related table: the
+  fact rows are restricted with `EXISTS (...)` on the key. No fan-out, whatever the
+  related table's grain;
+- a row-level calc that reads both tables: fact INNER JOIN related, one fact row per
+  matching related row. It is exact only while the related rows that pass the filters
+  are unique per key for the tested value; say so in the notes and count the exceptions;
+- a context filter on the related table breaks the second case (failure mode 27).
+
 ## Collapse the blend — and expect rows the blend never showed
 
 The secondary only contributed where the primary had rows at the active link fields
@@ -130,7 +196,10 @@ workbook opens cleanly.
 
 Structural: `twb_validate.py` plus a port-specific check that every instance a sheet
 uses is declared in its own dependency block, instance suffixes match field types, every
-native formula resolves and no legacy ids remain. Semantics: emulate the legacy blend
+native formula resolves and no legacy ids remain. When legacy and native disagree on a total, re-run the native definition over the
+legacy extract's own key set (its list of products). If that matches, the definitions are
+equivalent and the gap is membership: quantify which keys left or joined and why, instead
+of adjusting formulas. Semantics: emulate the legacy blend
 (join at the active link fields) over copies of the legacy extracts and compare per
 retailer/period with native SQL; explain every difference as scope, freshness, source
 change or correction. Runtime: a clean Desktop open with zero query errors still showed

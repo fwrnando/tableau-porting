@@ -295,6 +295,42 @@ known benign declaration ordering) to prove no data/formula changes slipped in.
 Remove the `<worksheet>`, its `<window>`, any `<viewpoint>`, and any dashboard
 zones naming it. Then confirm zero occurrences of the name remain anywhere.
 
+## Removing a measure from Measure Values sheets
+
+A measure on a Measure Values table or chart is referenced in more places than the
+shelf. Remove its column-instance's qualified name (`[federated.x].[usr:Name:qk]`) from:
+
+- the `[:Measure Names]` filter's `groupfilter function='member'` entries (values carry
+  quotes: `member='"[federated.x].[usr:Name:qk]"'`);
+- `<bucket>` entries of the Measure Names manual sort;
+- `<encoding field=…>` (per-measure colours) and `<format field=…>` in the sheet style;
+- mark `<encodings>` children and `<run>`s of customized labels and tooltips; drop a
+  trailing paragraph-break run (`Æ` + newline) the removal leaves at the end;
+- **window state:** `<window>/<viewpoint>/<highlight>/<color-one-way>/<field>`. It is
+  outside the sheet, so a sheet-scoped cleanup misses it;
+- the sheet's `<column-instance>` and, once nothing left needs them, the `<column>`
+  definitions in its `datasource-dependencies`;
+- a parameter only that measure read: its declaration in the `Parameters`
+  dependency block of every sheet and dashboard, and its control zones.
+
+Then search the serialized sheet for the qualified name; zero hits. Keep at least two
+members in the filter, or rebuild the shelf.
+
+## Deriving a variant workbook from a published one
+
+To keep a variant (a subset of dashboards, another measure family) of a workbook in
+step with it, generate the variant from the current source on every release instead of
+editing a copy. Make the script stop on what it does not recognize, such as a new calc
+reading the column it swaps. Then upkeep is a re-run, plus a rule when the source changes.
+
+- Strip every `<repository-location>` (workbook, worksheets, dashboards). A workbook
+  downloaded from Server or Cloud carries them; left in, the variant's Publish dialog
+  defaults to overwriting the source workbook and its views.
+- Navigation buttons reach tabs by window id (`tabdoc:goto-sheet window-id="{…}"`);
+  remove the ones whose window is gone. Sources can already hold dangling ones.
+- Sheet-local copies of a list parameter may not carry its `<member>` list; relabel
+  options through member `alias`, on the copies that have one, never by changing `value`.
+
 ## Watch out
 
 A scratchpad file named after a stdlib module (`inspect.py`, `types.py`, `json.py`)

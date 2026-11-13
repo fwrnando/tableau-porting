@@ -206,6 +206,15 @@ requests to a single Desktop instance can replace/cancel the first. If an app
 alias fails, use the actual installed application path rather than assuming a
 version or architecture.
 
+### Probe copies: one per dashboard
+
+Desktop computes only the tab a workbook opens on. Write evidence copies of the build
+that differ in nothing but the active tab (`maximized='true'` on exactly one `<window>`),
+open them one at a time, and read each session's batch summaries: every hosted worksheet
+should own a job, with `query-errors` false. Carrying a legacy window's `maximized` flag
+into a target that already has one leaves two active tabs; drop it. On macOS each `open`
+of a workbook can start a new Desktop process: end the ones you started by process id.
+
 ### Replay generated SQL against a copied extract
 
 For difficult nested LODs, capture Desktop's generated SQL and replay it using
@@ -303,3 +312,8 @@ If a final revision only changes approved labels, prove that claim with a parsed
 diff normalizing exactly those labels—not all captions, formulas or ordering.
 Before an authorized replacement, confirm the source has not changed since the
 baseline, back it up, and install the exact candidate whose checksum was tested.
+
+Validate the build you just made. A validator reads whatever `.twb` is on disk; when the
+build failed before writing, it validates the previous output and passes. Delete the old
+output first or gate on the build's exit code, and never filter a build log down to the
+lines you expect to see.

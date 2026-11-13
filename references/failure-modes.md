@@ -619,3 +619,77 @@ measure filter drops the hidden rows from the totals as well, so totals match th
 rows. To keep the hidden rows in the totals, use the late table-calc filter in
 [market-share-selection.md](market-share-selection.md). Check the default view too,
 not only the filtered view that was reported.
+
+## 27. A context filter on a many-side related table multiplies cross-table calcs — SILENT
+
+**Symptom.** Measures written as a row-level test across two related tables
+(`IF [side (bridge)] = 'New' THEN [units] END`) come out 10-20% high. Plain measures of
+the fact table on the same sheet are right, and the same calc is right on a sheet without
+the filter. Desktop logs no error.
+
+**Cause.** The sheet has a *context* filter on a field of the related table, and that
+table holds several rows per key with different values of the filtered field (a flag that
+is true on one of a product's rows and false on another). For a cross-table row-level calc
+Tableau joins fact x related row by row and applies the context through a joined subquery
+that is grouped by the key **and the filter field** but matched on a constant:
+
+    INNER JOIN (SELECT key, TRUE AS "$temp" FROM fact JOIN related ... GROUP BY key, related.flag) t
+      ON fact.key = t.key AND related.flag IS NOT DISTINCT FROM t."$temp"
+
+A key with both flag values has two rows in `t`, so every fact row of that key counts
+twice. Single-table measures take the context as `EXISTS (...)` and are unaffected, which
+is why only some columns of a scorecard are wrong. Seen in Desktop 2026.3 on an extract.
+
+**Fix.** Make filters on the related table ordinary filters. Their predicate then sits in
+the row-level join's own `WHERE`. Dashboard quick-filter zones that listed "all values in
+context" (`values='context'` / `'cascading-context'`) must change to only relevant values
+(`cascading`), or they list the whole domain. FIXED LODs no longer honour those filters;
+confirm that is acceptable. Add a build check that no ported sheet has a context filter on
+a field that reads the related table.
+
+**Diagnosis.** Visible only in the generated SQL. A hand-written "what a relationship
+does" query reproduces the *intended* result and hides it. Open the workbook on the
+affected dashboard, take the worksheet query from the log, replay it on the extract and
+compare with native SQL per group ([validation.md](validation.md)).
+
+## 28. A period filter left on a sheet whose measures carry their own windows — SILENT
+
+**Symptom.** A "vs 13-week average" tile is always about 12/13 of last week's value, in
+the legacy workbook too.
+
+**Cause.** The sheet filters rows to the selected week (a boolean dimension filter kept
+for the tile's row domain), and its measures are window-scoped inside their formulas
+(`IF weeks_ago BETWEEN 0 AND 12 THEN units / 13 END`). The filter runs first, so the
+13-week window only ever sees one week.
+
+**Fix.** Drop the period filter from sheets whose measures are all window-scoped; a
+replayed query shows the collapse (`units_13w = units_lw / 13`). Remove it from every
+sheet of an aligned group, not only the broken one, so their row or column domains stay
+equal (failure mode 26). Report it as pre-existing breakage, verified, not as a port
+change.
+
+## 29. A carried layout is sized for the legacy data — VISIBLE, cramped
+
+**Symptom.** A ported dashboard opens with the same geometry as legacy but looks cramped:
+a small table shows a vertical *and* a horizontal scrollbar and cuts off its last row, or
+a band of rotated labels shows `####`.
+
+**Cause.** Fixed-size zones and per-field cell widths and heights were sized by hand for
+the legacy data and formats. A scope decision adds a row (another market, segment or
+retailer), and the band that fit five rows exactly now scrolls; the vertical scrollbar
+takes ~10 px of width, which pushes columns sized to fit to the pixel into a horizontal
+scrollbar too. A native measure with more decimals than the legacy one ('45.3%' instead
+of '45%') no longer fits a label rotated into a short band, and Desktop draws `####`.
+
+**Fix.** Script the layout change; do not hand-edit the output. Grow the fixed zone
+(`fixed-size` in px and `h` in 1/100000ths of the dashboard height) and shrink an adjacent
+one in the same container by the same amount, so the container's total is unchanged; move
+the descendants' `y` and any floating zone drawn over the moved area. Set the band's cell
+size (`<format attr='height'|'width' field=…>` in the sheet's `cell` style rule) so the
+content fits even beside a scrollbar. For labels, add a sheet-level `text-format` in the
+`cell` rule rather than changing the field's default format, which other sheets share.
+Diff the build against the previous one: only those attributes should change.
+
+**Diagnosis.** Dump both dashboards' zone trees (type, name, x/y/w/h, fixed-size): equal
+geometry means the cause is in the sheets or the data. Count the rows each dimension
+returns on both sides, and compare the measure's default format with the legacy one.
