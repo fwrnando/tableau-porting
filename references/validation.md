@@ -181,6 +181,17 @@ path as migrated.
 
 ### Actual Desktop query evidence
 
+With the `tableau-desktop` MCP connected, read the evidence from the live session
+first. Open the build with `open-file`. Read load dialogs ("contains errors ... will
+be removed") with `get-active-dialogs`. Then, for
+each worksheet, `get-summary-data` must return nonempty expected rows: that proves
+the query ran and the sheet computed, and gives values to compare against the
+warehouse. Render with `export-worksheet-image` / `export-dashboard-image`, and use
+`capture-window-screenshot` for red pills and error banners. Use
+`validate-calculated-field` on any calc whose inputs changed type. The logs below
+remain the source for `InvalidField` detail, query hashes and the generated SQL
+that the replay further down needs.
+
 An `end-workspace.open-workbook` event with `a.rk=ok` occurred even for a failed
 load/invalid field. A finished thumbnail is also insufficient. Confirm the exact
 workbook revision, then follow `begin-protocol.query` to its matching query hash
@@ -198,9 +209,10 @@ not proof of an empty dataset or a successful test.
 On macOS, logs are under `~/Documents/My Tableau Repository/Logs/`.
 Desktop rotates `log.txt` to `log_bk.txt` at launch, so a byte offset taken before the
 launch points past the end of the new file: select a session by timestamp instead.
-Load dialogs such as "contains errors ... will be removed" are not written to the log;
-ask the user what Desktop showed, and never let them save a workbook that raised one.
-They rotate: correlate workbook name, timestamp and query hash, not a fixed log
+Load dialogs such as "contains errors ... will be removed" are not written to the log:
+read them as above, or ask the user what Desktop showed when the MCP is not
+connected. Close a workbook that raised one without saving.
+Logs rotate: correlate workbook name, timestamp and query hash, not a fixed log
 filename. Open two candidate workbooks sequentially and verify each; rapid launch
 requests to a single Desktop instance can replace/cancel the first. If an app
 alias fails, use the actual installed application path rather than assuming a
@@ -208,7 +220,10 @@ version or architecture.
 
 ### Probe copies: one per dashboard
 
-Desktop computes only the tab a workbook opens on. Write evidence copies of the build
+Desktop computes only the tab a workbook opens on. With the MCP, `activate-sheet`
+each dashboard in turn within one session and read its worksheets with
+`get-summary-data`. Build probe copies when you need each dashboard's log batch
+summaries, or when the MCP is not connected. Write evidence copies of the build
 that differ in nothing but the active tab (`maximized='true'` on exactly one `<window>`),
 open them one at a time, and read each session's batch summaries: every hosted worksheet
 should own a job, with `query-errors` false. Carrying a legacy window's `maximized` flag

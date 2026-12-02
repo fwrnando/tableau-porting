@@ -369,12 +369,19 @@ on disk provably contains the fix.
 
 **Fix.** When a fix "doesn't take", prove which file is being read before changing
 anything: print the modification time and a checksum, and check the raw bytes of
-the specific element rather than trusting your own parse. Then have the user fully
-close and reopen — and warn them **not** to save on close if the stale copy is
-still open.
+the specific element rather than trusting your own parse. With the
+`tableau-desktop` MCP, also read the element from the live session (`get-xml`) and
+compare it to the file: that is the copy Desktop is actually using.
 
-**Corollary worth stating up front.** Ask the user to close the workbook before
-you write to it. A file being edited in two places races, and the application
+Then close and reopen the workbook, and answer **Don't Save** on close if the open
+copy is stale. With the MCP, `close-workbook` then `open-file` on the same path;
+answer the save prompt with `get-active-dialogs` / `invoke-dialog-action`, or ask
+the user when the open copy may hold their own unsaved work. `open-file` on a
+different path opens a second window, which can ask for data-source sign-in again.
+Without the MCP, have the user fully close and reopen, and tell them not to save.
+
+**Corollary worth stating up front.** Close the workbook in Desktop before you
+write to its file. A file being edited in two places races, and the application
 usually wins.
 
 ---
@@ -388,10 +395,9 @@ substantially and things you added are formatted differently — or absent.
 drop content it considers non-essential; embedded binary assets (images stored as
 base64) are the usual casualty when saving to the plain, non-packaged format.
 
-**Not a disaster, and often useful.** A UI save is the single best source of truth
-for the shape of any element you are unsure how to construct: make the change once
-in the UI, read back what it wrote, then encode that in the transform. It beats
-reasoning from the schema.
+**Not a disaster, and often useful.** Anything Desktop wrote is the best source of
+truth for the shape of an element you are unsure how to construct. SKILL.md step 5b
+lists the ways to get Desktop to write one.
 
 **But re-verify afterwards.** Run the validation ladder over the re-serialised
 file and check your inventory counts. Anything the application dropped that you

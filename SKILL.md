@@ -103,6 +103,11 @@ ported" into "these two sheets can't be ported".
 
 Script it. Never hand-edit; you will need to re-run it many times.
 
+Tableau's `tableau-content-cli` handles connecting data and exporting, replacing,
+renaming or removing a whole datasource, and Tableau's own skills route those
+edits through it. This transform covers what the CLI cannot do: rewriting
+references when fields are remapped from one model to another.
+
 Verify your XML library round-trips the file structurally before relying on it.
 Then: harvest workbook-defined objects from the old datasource(s), rewrite their
 references, merge them into the target, and rewrite every reference in worksheets,
@@ -126,10 +131,20 @@ See `references/transform-recipes.md` for the mechanics and
 
 ### 5b. When unsure of an element's shape, let the application write it
 
-Do not reason out unfamiliar XML from the schema. Have the user make the change
-once in the product's UI, then read back what it wrote and encode *that* in the
-transform. It is ground truth, it takes one round trip, and it is faster than
-guessing — a wrong guess costs a failed load and a user's time.
+Copy XML the application wrote, and encode *that* in the transform. Reasoning an
+unfamiliar element out from the schema is a guess, and a wrong guess costs a
+failed load and a user's time. Sources, cheapest first:
+
+1. An element of the same kind that Desktop already saved: in the source, the
+   target, or another workbook.
+2. With the `tableau-desktop` MCP connected, Tableau's expertise modules
+   (`search-expertise`; `tactics/tree/twb-xml-grammar` gives child order and
+   required attributes per element). Then let Desktop write the element: make the
+   change in a scratch copy with the authoring tools (`author-calc`, `author-set`,
+   `author-parameter`, `author-action`, `bind-template`) and read it back with
+   `get-xml`.
+3. Without the MCP, have the user make the change once in the UI, then read back
+   what it wrote.
 
 For set controls, request the exact **worksheet or dashboard location and display
 mode** together. Showing a set is different from placing its In/Out pill on Rows.
@@ -196,9 +211,15 @@ Run all of these. See `references/validation.md` for implementations.
 8. **Runtime and refresh gates** — confirm an actual worksheet query completed,
    then test extract creation/refresh and Server refresh when authorized. A local
    packaged extract does not prove credentials, drivers or remote refresh work.
+   With the `tableau-desktop` MCP, open the build and read every worksheet's
+   summary data, and render each dashboard (validation.md, "Actual Desktop query
+   evidence"). That also settles layer 1 against the running Desktop build.
 
 The bundled validator (`scripts/`; usage in `scripts/README.md`) covers structural
-layers, not Desktop's full schema or calculation type inference. Keep exact, reviewed
+layers, not Desktop's full schema or calculation type inference. Tableau's
+`tableau-content-cli twb validate --ignore-workbook-version-checks` adds an offline
+SDK schema check. It reports only pass/fail with an issue count, so it complements
+layers 2–6 and does not replace them. Keep exact, reviewed
 baseline warnings separate from new failures; never turn a broad warning suppression
 into a passing result.
 
@@ -243,8 +264,9 @@ layers ran.
   This also means an upstream fix — the user correcting the *source* workbook —
   flows through on the next run for free, and is usually better than replicating
   the same fix textually.
-- Ask the user to close the workbook before you write to it. Two editors race, and
-  the application wins.
+- Close the workbook in Desktop before you write to its file. Two editors race, and
+  the application wins. With the MCP, close and reopen it yourself (failure mode 11
+  in [failure-modes.md](references/failure-modes.md)); without it, ask the user to.
 - When a fix "doesn't take", prove which bytes are being read before changing
   anything else: modification time, checksum, and the raw text of the element.
 - Resolve field references against the known names, not by parsing the derivation
